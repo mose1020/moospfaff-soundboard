@@ -32,6 +32,7 @@ Tondateien in den Ordner `sounds/` legen und die Seite neu laden. Es gehen MP3, 
 | Kategorie Geist: „Grund und Boden“, die drei Wörter einzeln und „Moos“ | Eigene Aufnahmen, tiefer und langsamer gemacht, mit Hall | – |
 | Kategorie Geist: „Muderboden“ | Derselbe Liedausschnitt wie oben, tiefer und langsamer gemacht, mit Hall | Veröffentlichung erlaubt |
 | Wumm, Traurige Posaune, Ba-dum-tss, Lufthupe, Dun dun duuun, Grillen, Plattenkratzer, Falsch | Bekannte Meme-Geräusche, für dieses Projekt am Rechner selbst erzeugt, keine Kopien der Originale | – |
+| Pinkeln | Am Rechner selbst erzeugt, gemischt mit Tropfen aus [Peeing outside.WAV](https://freesound.org/s/346674/) (Nutzerkonto dort gelöscht) | CC0 |
 
 Das Bild `public/moospfaff.svg` ist für dieses Projekt gezeichnet.
 
