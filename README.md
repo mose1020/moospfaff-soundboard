@@ -18,7 +18,7 @@ Tondateien in den Ordner `sounds/` legen und die Seite neu laden. Es gehen MP3, 
 
 - **Name:** Der Dateiname steht auf dem Knopf. Aus `_` wird ein Leerzeichen.
 - **Reihenfolge:** Eine Zahl vorne sortiert und wird nicht angezeigt, z. B. `01_Huhn.mp3`.
-- **Gruppen:** Jeder Unterordner wird zu einer eigenen Gruppe, z. B. `sounds/Lieder/`.
+- **Kategorien:** Jeder Unterordner wird zu einer eigenen Kategorie. Auch hier sortiert die Zahl vorne und wird nicht angezeigt. Zurzeit gibt es `1_Wald_und_Hof`, `2_Geist` und `3_Quatsch`.
 
 ### Herkunft der Töne
 
@@ -29,8 +29,9 @@ Tondateien in den Ordner `sounds/` legen und die Seite neu laden. Es gehen MP3, 
 | Johannes, Rosina | Eigene Aufnahmen, zugeschnitten | – |
 | Aufgescheuchte Hühner | [Agitated Chickens in Hen House](https://freesound.org/people/craigsmith/sounds/479594/) und [Chickens Agitated and Excited](https://freesound.org/people/craigsmith/sounds/479584/) von craigsmith, gekürzt, gemischt und lauter gemacht | CC0 |
 | Erdmann, Muderboden | Ausschnitte aus dem Lied „Moospfaff“, zugeschnitten | Veröffentlichung erlaubt |
-| Gruppe Geist: „Grund und Boden“, die drei Wörter einzeln und „Moos“ | Eigene Aufnahmen, tiefer und langsamer gemacht, mit Hall | – |
-| Gruppe Geist: „Muderboden“ | Derselbe Liedausschnitt wie oben, tiefer und langsamer gemacht, mit Hall | Veröffentlichung erlaubt |
+| Kategorie Geist: „Grund und Boden“, die drei Wörter einzeln und „Moos“ | Eigene Aufnahmen, tiefer und langsamer gemacht, mit Hall | – |
+| Kategorie Geist: „Muderboden“ | Derselbe Liedausschnitt wie oben, tiefer und langsamer gemacht, mit Hall | Veröffentlichung erlaubt |
+| Wumm, Traurige Posaune, Ba-dum-tss, Lufthupe, Dun dun duuun, Grillen, Plattenkratzer, Falsch | Bekannte Meme-Geräusche, für dieses Projekt am Rechner selbst erzeugt, keine Kopien der Originale | – |
 
 Das Bild `public/moospfaff.svg` ist für dieses Projekt gezeichnet.
 
