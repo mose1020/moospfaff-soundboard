@@ -69,32 +69,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" programm/* --repo "$GITHUB_REPOSITORY" --title "Moospfaff Soundboard ${GITHUB_REF_NAME#v}" --generate-notes
 
-  # Installiert eine künstlich alte Version und lässt sie sich auf die gerade veröffentlichte aktualisieren.
   update:
     if: github.ref_type == 'tag'
     needs: release
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run dist -- -c.extraMetadata.version=0.0.1
-      - name: Alte Version installieren und aktualisieren
-        shell: pwsh
-        run: |
-          Start-Process (Get-Item dist/*-Setup-0.0.1.exe).FullName -ArgumentList '/S' -Wait
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Moospfaff Soundboard.exe' | Select-Object -First 1
-          $info = Join-Path $exe.DirectoryName 'resources\app\package.json'
-          $wanted = $env:GITHUB_REF_NAME.TrimStart('v')
-          Write-Host "Installiert: $((Get-Content $info -Raw | ConvertFrom-Json).version), erwartet: $wanted"
-          Start-Process $exe.FullName -ArgumentList '--update-test'
-          foreach ($i in 1..60) {
-            Start-Sleep 5
-            $now = try { (Get-Content $info -Raw -ErrorAction Stop | ConvertFrom-Json).version } catch { 'wird ersetzt' }
-            if ($now -eq $wanted) { Write-Host "Aktualisiert auf $now"; exit 0 }
-          }
-          throw "Keine Aktualisierung, Stand: $now"
+    uses: ./.github/workflows/update-test.yml

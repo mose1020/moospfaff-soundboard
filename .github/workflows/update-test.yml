@@ -1,0 +1,39 @@
+# Installiert eine künstlich alte Version und lässt sie sich auf die veröffentlichte aktualisieren.
+# Läuft nach jeder Veröffentlichung, von Hand mit: gh workflow run update-test.yml
+name: Update-Test
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run dist -- -c.extraMetadata.version=0.0.1
+        shell: bash
+      - name: Alte Version installieren und aktualisieren
+        shell: pwsh
+        run: |
+          Start-Process (Get-Item dist/*-Setup-0.0.1.exe).FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Moospfaff Soundboard.exe' | Select-Object -First 1
+          $info = Join-Path $exe.DirectoryName 'resources\app\package.json'
+          $wanted = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          Write-Host "Installiert: $((Get-Content $info -Raw | ConvertFrom-Json).version), erwartet: $wanted"
+          Start-Process $exe.FullName -ArgumentList '--update-test'
+          foreach ($i in 1..60) {
+            Start-Sleep 5
+            $now = try { (Get-Content $info -Raw -ErrorAction Stop | ConvertFrom-Json).version } catch { 'wird ersetzt' }
+            if ($now -eq $wanted) { Write-Host "Aktualisiert auf $now"; exit 0 }
+          }
+          throw "Keine Aktualisierung, Stand: $now"
