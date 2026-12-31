@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Moospfaff Soundboard</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>Moospfaff Soundboard</h1>
+    <div class="controls">
+      <label class="volume">Lautstärke
+        <input id="volume" type="range" min="0" max="100" value="100">
+      </label>
+      <button id="stop" type="button">Alles stoppen</button>
+    </div>
+  </header>
+  <div id="update" role="status" hidden>
+    <span></span>
+    <button type="button"></button>
+    <button id="update-later" type="button">Schließen</button>
+  </div>
+  <img class="banner" src="/moospfaff.svg" width="1600" height="560" alt="Der Moospfaff, ein Mönch als Geist, nachts im Wald">
+  <main id="board" aria-live="polite"></main>
+  <footer>
+    <details>
+      <summary>Herkunft der Töne</summary>
+      <p>Axtschläge in „Baum fällen“: <a href="https://freesound.org/people/hazure/sounds/23709/" target="_blank" rel="noopener">timber.wav</a> von hazure, Lizenz <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>, gekürzt, langsamer und lauter gemacht.</p>
+      <p>Fallender Baum und Hühner: freie Aufnahmen (CC0) von Kinoton, Breviceps und craigsmith auf Freesound. Die übrigen Töne und das Bild sind eigene Aufnahmen, Ausschnitte aus dem Lied „Moospfaff“ und eine eigene Zeichnung.</p>
+    </details>
+    <p id="app-info" hidden><span id="version"></span> <button id="update-check" type="button">Nach neuer Version suchen</button></p>
+  </footer>
+  <script type="module" src="/app.js"></script>
+  <script type="module" src="/update.js"></script>
+</body>
+</html>

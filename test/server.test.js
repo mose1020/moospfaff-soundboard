@@ -1,0 +1,85 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createSoundboard, labelFor } from '../server.js';
+
+let dir, server, base;
+
+before(async () => {
+  dir = await mkdtemp(path.join(tmpdir(), 'soundboard-'));
+  const sounds = path.join(dir, 'sounds');
+  await mkdir(path.join(sounds, 'Fasnacht & Co'), { recursive: true });
+  await writeFile(path.join(dir, 'geheim.mp3'), 'geheim');
+  await writeFile(path.join(sounds, '10_Ende.mp3'), 'ende');
+  await writeFile(path.join(sounds, '2_Anfang.mp3'), '0123456789');
+  await writeFile(path.join(sounds, 'notiz.txt'), 'kein Ton');
+  await writeFile(path.join(sounds, 'Fasnacht & Co', 'Größe #1.wav'), 'wav');
+  await symlink(path.join(dir, 'geheim.mp3'), path.join(sounds, 'Fasnacht & Co', 'link.mp3'));
+  server = createSoundboard({ soundsDir: sounds });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+  server.closeAllConnections();
+  server.close();
+  await rm(dir, { recursive: true });
+});
+
+// fetch() kürzt "../" selbst heraus, deshalb hier der rohe Abruf.
+const rawStatus = (rawPath) => new Promise((resolve, reject) => {
+  const { port } = server.address();
+  request({ host: '127.0.0.1', port, path: rawPath }, (res) => { res.resume(); resolve(res.statusCode); })
+    .on('error', reject).end();
+});
+
+test('Namen werden aus dem Dateinamen gebildet', () => {
+  assert.equal(labelFor('01_Tor_Hymne.mp3'), 'Tor Hymne');
+  assert.equal(labelFor('99 Luftballons.mp3'), 'Luftballons');
+  assert.equal(labelFor('112.mp3'), '112');
+});
+
+test('Liste ist sortiert, gruppiert und enthält nur Töne', async () => {
+  const groups = await (await fetch(`${base}/api/sounds`)).json();
+  assert.deepEqual(groups.map((g) => g.name), ['', 'Fasnacht & Co']);
+  assert.deepEqual(groups[0].sounds.map((s) => s.label), ['Anfang', 'Ende']);
+});
+
+test('Umlaute und Sonderzeichen im Namen funktionieren', async () => {
+  const groups = await (await fetch(`${base}/api/sounds`)).json();
+  const sound = groups[1].sounds.find((s) => s.label === 'Größe #1');
+  const response = await fetch(base + sound.url);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'audio/wav');
+  assert.equal(await response.text(), 'wav');
+});
+
+test('Teilabrufe', async () => {
+  const get = (range) => fetch(`${base}/sounds/2_Anfang.mp3`, { headers: { range } });
+  const part = await get('bytes=2-4');
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), 'bytes 2-4/10');
+  assert.equal(await part.text(), '234');
+  assert.equal(await (await get('bytes=7-')).text(), '789');
+  assert.equal(await (await get('bytes=-2')).text(), '89');
+  assert.equal((await get('bytes=50-')).status, 416);
+});
+
+test('Nichts außerhalb der freigegebenen Ordner ist erreichbar', async () => {
+  assert.equal(await rawStatus('/sounds/../geheim.mp3'), 404);
+  assert.equal(await rawStatus('/sounds/..%2fgeheim.mp3'), 404);
+  assert.equal(await rawStatus('/../server.js'), 404);
+  assert.equal(await rawStatus('/sounds/Fasnacht%20&%20Co/link.mp3'), 404);
+  assert.equal(await rawStatus('/sounds/notiz.txt'), 404);
+  assert.equal(await rawStatus('/%E0%A4%A'), 400);
+});
+
+test('Startseite wird ausgeliefert, Schreiben ist nicht erlaubt', async () => {
+  const page = await fetch(base);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /Moospfaff Soundboard/);
+  assert.equal((await fetch(base, { method: 'POST' })).status, 405);
+});

@@ -1,0 +1,100 @@
+# Baut das Windows-Programm, installiert es zur Probe und spielt jeden Ton einmal ab.
+# Bei einem Versions-Tag wie v1.0.0 wird es danach als neue Version veröffentlicht.
+name: Windows-Programm
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Tag und Version vergleichen
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+      - name: Installieren und alle Töne abspielen
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist/*-Setup-*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Moospfaff Soundboard.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'Das installierte Programm wurde nicht gefunden' }
+          New-Item -ItemType Directory probe | Out-Null
+          $run = Start-Process $exe.FullName -ArgumentList "--smoke-test=$PWD\probe\ergebnis" -PassThru
+          if (-not $run.WaitForExit(120000)) { $run.Kill(); throw 'Das Programm hat nicht geantwortet' }
+          Get-Content probe/ergebnis.json -Encoding utf8
+          if ($run.ExitCode -ne 0) { throw "Probelauf fehlgeschlagen ($($run.ExitCode))" }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probelauf
+          path: probe/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: programm
+          path: |
+            dist/*-Setup-*.exe
+            dist/*.blockmap
+            dist/latest.yml
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: programm
+          path: programm
+      - name: Version veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" programm/* --repo "$GITHUB_REPOSITORY" --title "Moospfaff Soundboard ${GITHUB_REF_NAME#v}" --generate-notes
+
+  # Installiert eine künstlich alte Version und lässt sie sich auf die gerade veröffentlichte aktualisieren.
+  update:
+    if: github.ref_type == 'tag'
+    needs: release
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run dist -- -c.extraMetadata.version=0.0.1
+      - name: Alte Version installieren und aktualisieren
+        shell: pwsh
+        run: |
+          Start-Process (Get-Item dist/*-Setup-0.0.1.exe).FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Moospfaff Soundboard.exe' | Select-Object -First 1
+          $info = Join-Path $exe.DirectoryName 'resources\app\package.json'
+          $wanted = $env:GITHUB_REF_NAME.TrimStart('v')
+          Write-Host "Installiert: $((Get-Content $info -Raw | ConvertFrom-Json).version), erwartet: $wanted"
+          Start-Process $exe.FullName -ArgumentList '--update-test'
+          foreach ($i in 1..60) {
+            Start-Sleep 5
+            $now = try { (Get-Content $info -Raw -ErrorAction Stop | ConvertFrom-Json).version } catch { 'wird ersetzt' }
+            if ($now -eq $wanted) { Write-Host "Aktualisiert auf $now"; exit 0 }
+          }
+          throw "Keine Aktualisierung, Stand: $now"

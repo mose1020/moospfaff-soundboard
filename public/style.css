@@ -1,0 +1,166 @@
+:root {
+  --bg: #16181d;
+  --surface: #23262e;
+  --surface-hover: #2c303a;
+  --line: #3a3f4b;
+  --text: #f3f1ec;
+  --muted: #a5a9b4;
+  --accent: #f2b134;
+  --on-accent: #1b1d22;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f4f3ef;
+    --surface: #ffffff;
+    --surface-hover: #fbf6ea;
+    --line: #d5d2c8;
+    --text: #1f2126;
+    --muted: #5f636d;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 1rem/1.4 system-ui, sans-serif;
+}
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+h1 { margin: 0; font-size: 1.35rem; }
+h2 { margin: 0 0 .75rem; font-size: 1rem; color: var(--muted); }
+
+/* Kopfzeile */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1.5rem;
+  padding: .9rem clamp(1rem, 4vw, 2.5rem);
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.controls { display: flex; align-items: center; gap: 1.25rem; }
+.volume { display: flex; align-items: center; gap: .6rem; color: var(--muted); }
+input[type="range"] { width: 8rem; accent-color: var(--accent); }
+#stop {
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: .5rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Bild: auf breiten Bildschirmen oben und unten beschnitten, Kopf und Schwurhand bleiben sichtbar */
+.banner { display: block; width: 100%; height: clamp(9rem, 24vw, 18rem); object-fit: cover; object-position: 50% 25%; }
+
+/* Brett mit den Tönen */
+main { flex: 1; padding: 1.5rem clamp(1rem, 4vw, 2.5rem) 3rem; }
+main section + section { margin-top: 2rem; }
+.message { max-width: 36rem; color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1.25rem .75rem; }
+.tile { display: grid; grid-template-rows: 1fr auto; gap: .5rem; }
+.pad {
+  position: relative;
+  overflow: hidden;
+  min-height: 6rem;
+  padding: 1.5rem .4rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  user-select: none;
+}
+.pad.playing { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.pad.broken { color: var(--muted); border-style: dashed; }
+.pad small { display: block; font-size: .85rem; font-weight: 400; }
+.pad kbd { position: absolute; top: .6rem; left: .75rem; font: .8rem system-ui, sans-serif; color: var(--muted); }
+.pad:active { transform: scale(.97); }
+
+/* Fortschrittsbalken */
+.pad::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: var(--accent);
+  transform: scaleX(var(--progress, 0));
+  transform-origin: left;
+}
+
+/* Schalter für die Dauerschleife, mit Abstand zum Ton-Knopf gegen Verklicken */
+.loop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 2.75rem;
+  padding: 0 .5rem;
+  background: none;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  font-size: .875rem;
+}
+.loop svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.loop.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.loop:disabled { visibility: hidden; }
+
+/* Hinweis auf eine neue Version und Fußzeile */
+#update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+  padding: .6rem clamp(1rem, 4vw, 2.5rem);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+#update button, footer button {
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+#update button:first-of-type { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: .75rem 2rem;
+  padding: 1rem clamp(1rem, 4vw, 2.5rem) 1.5rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .875rem;
+}
+footer p { max-width: 44rem; margin: .5rem 0 0; }
+footer #app-info { display: flex; align-items: center; gap: .75rem; margin: 0; }
+footer a { color: inherit; }
+summary { cursor: pointer; padding: .6rem 0; }
+
+@media (max-width: 40rem) {
+  .controls:not(:has(.volume[hidden])) { width: 100%; }
+  .volume { flex: 1; min-width: 0; }
+  .volume input { flex: 1; width: 0; }
+}
+@media (hover: hover) {
+  .pad:hover { background: var(--surface-hover); }
+  .loop:not(.active):hover { color: var(--text); }
+}
+@media (hover: none) { .pad kbd { display: none; } }
+@media (prefers-reduced-motion: reduce) { .pad:active { transform: none; } }

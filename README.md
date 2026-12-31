@@ -1,0 +1,78 @@
+# Moospfaff Soundboard
+
+**Windows-Programm:** [neueste Version herunterladen](https://github.com/mose1020/moospfaff-soundboard/releases/latest)
+
+Kleine Website mit Knöpfen, die Töne abspielen. Sie läuft auf dem eigenen Rechner, braucht kein Internet und außer Node.js (ab Version 20) keine weiteren Pakete.
+
+## Starten
+
+```bash
+npm start
+```
+
+Danach im Browser <http://localhost:8095> öffnen.
+
+## Eigene Töne
+
+Tondateien in den Ordner `sounds/` legen und die Seite neu laden. Es gehen MP3, WAV, OGG, OPUS, M4A, AAC und FLAC.
+
+- **Name:** Der Dateiname steht auf dem Knopf. Aus `_` wird ein Leerzeichen.
+- **Reihenfolge:** Eine Zahl vorne sortiert und wird nicht angezeigt, z. B. `01_Huhn.mp3`.
+- **Gruppen:** Jeder Unterordner wird zu einer eigenen Gruppe, z. B. `sounds/Lieder/`.
+
+### Herkunft der Töne
+
+| Ton | Quelle | Lizenz |
+|---|---|---|
+| Huhn | [Chicken clucking](https://freesound.org/people/Breviceps/sounds/456803/) von Breviceps, gekürzt | CC0 |
+| Baum fällen | Axtschläge: [timber.wav](https://freesound.org/people/hazure/sounds/23709/) von hazure, gekürzt, langsamer und lauter gemacht. Fallender Baum: [Big Tree Fall in Forest](https://freesound.org/people/Kinoton/sounds/494071/) von Kinoton, gekürzt | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (Namensnennung nötig) und CC0 |
+| Johannes, Rosina | Eigene Aufnahmen, zugeschnitten | – |
+| Aufgescheuchte Hühner | [Agitated Chickens in Hen House](https://freesound.org/people/craigsmith/sounds/479594/) und [Chickens Agitated and Excited](https://freesound.org/people/craigsmith/sounds/479584/) von craigsmith, gekürzt, gemischt und lauter gemacht | CC0 |
+| Erdmann, Muderboden | Ausschnitte aus dem Lied „Moospfaff“, zugeschnitten | Veröffentlichung erlaubt |
+| Gruppe Geist: „Grund und Boden“, die drei Wörter einzeln und „Moos“ | Eigene Aufnahmen, tiefer und langsamer gemacht, mit Hall | – |
+| Gruppe Geist: „Muderboden“ | Derselbe Liedausschnitt wie oben, tiefer und langsamer gemacht, mit Hall | Veröffentlichung erlaubt |
+
+Das Bild `public/moospfaff.svg` ist für dieses Projekt gezeichnet.
+
+## Bedienung
+
+- Antippen spielt ab, erneutes Antippen startet von vorne. Mehrere Töne können gleichzeitig laufen.
+- „Schleife aus/an“ unter einem Knopf legt fest, ob der Ton endlos läuft. Der Schalter startet und stoppt nichts: Gestartet wird mit dem Knopf, nochmal antippen stoppt die Schleife. Wird sie während des Abspielens ausgeschaltet, spielt der Ton noch zu Ende. Der Schalter bleibt an, bis man ihn ausschaltet oder die Seite neu lädt.
+- Tasten `1` bis `9` spielen die ersten neun Töne, `Umschalt` + Zahl schaltet deren Schleife an oder aus. `Esc` stoppt alles.
+
+## Einstellungen
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `PORT` | `8095` | Port der Website |
+| `HOST` | `127.0.0.1` | Nur dieser Rechner. Mit `0.0.0.0` auch für andere Geräte im Netz |
+
+Es gibt keine Anmeldung: Wer die Adresse erreicht, kann die Töne abrufen.
+
+## Am Handy
+
+Im gleichen WLAN, dann für jeden im Netz: `HOST=0.0.0.0 npm start`. Sicherer ist eine Freigabe nur für eigene Geräte, zum Beispiel mit Tailscale Serve.
+
+Neue Töne und Änderungen in `public/` sind ohne Neustart da, es reicht, die Seite neu zu laden.
+
+## Windows-Programm
+
+Das Programm enthält alle Töne und läuft ohne Internet. Gibt es eine neue Version, erscheint oben ein Hinweis. Geladen und installiert wird erst nach einem Klick.
+
+Neue Version veröffentlichen:
+
+```bash
+npm version patch
+git push --follow-tags
+```
+
+GitHub baut daraufhin das Programm (`.github/workflows/windows.yml`), installiert es zur Probe, spielt jeden Ton einmal ab und stellt es erst dann unter „Releases“ bereit. Danach wird noch geprüft, ob sich eine ältere Version darauf aktualisieren lässt. Ein Probebau ohne Veröffentlichung geht mit `gh workflow run windows.yml`.
+
+`npm run desktop` startet das Programm zum Ausprobieren auf diesem Rechner, vorher einmal `npm install`.
+
+## Entwicklung
+
+```bash
+npm run dev    # startet bei Änderungen am Server neu
+npm test
+```

@@ -1,0 +1,147 @@
+import { createServer } from 'node:http';
+import { createReadStream } from 'node:fs';
+import { readdir, realpath, stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+
+const AUDIO_TYPES = {
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.flac': 'audio/flac',
+};
+const PAGE_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+const byName = (a, b) => a.localeCompare(b, 'de', { numeric: true });
+const isAudio = (name) => !name.startsWith('.') && path.extname(name).toLowerCase() in AUDIO_TYPES;
+
+// "01_Tor-Hymne.mp3" -> "Tor-Hymne": Die Zahl vorne dient nur zum Sortieren.
+export function labelFor(fileName) {
+  const base = path.basename(fileName, path.extname(fileName));
+  return base.replace(/^\d+[\s_.-]+(?=\S)/, '').replaceAll('_', ' ').trim() || base;
+}
+
+// Dateien direkt in sounds/ stehen in der Gruppe "", jeder Unterordner ist eine eigene Gruppe.
+export async function listSounds(soundsDir) {
+  const entries = await readdir(soundsDir, { withFileTypes: true });
+  const folders = entries.filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name);
+  const groups = [];
+  for (const folder of ['', ...folders.sort(byName)]) {
+    const names = folder ? await readdir(path.join(soundsDir, folder)) : entries.filter((e) => e.isFile()).map((e) => e.name);
+    const sounds = names.filter(isAudio).sort(byName).map((name) => ({
+      label: labelFor(name),
+      url: ['/sounds', ...(folder ? [folder] : []), name].map((p, i) => (i ? encodeURIComponent(p) : p)).join('/'),
+    }));
+    if (sounds.length) groups.push({ name: folder && labelFor(folder), sounds });
+  }
+  return groups;
+}
+
+// Liefert den echten Pfad nur, wenn er innerhalb von baseDir liegt.
+async function resolveInside(baseDir, relative) {
+  if (relative.includes('\0')) return null;
+  try {
+    const base = await realpath(baseDir);
+    const file = await realpath(path.join(base, relative));
+    if (!file.startsWith(base + path.sep)) return null;
+    const info = await stat(file);
+    return info.isFile() ? { file, size: info.size } : null;
+  } catch {
+    return null;
+  }
+}
+
+// Safari spielt Ton nur ab, wenn der Server Teilabrufe (Range) beherrscht.
+function parseRange(header, size) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header ?? '');
+  if (!match || (!match[1] && !match[2])) return null;
+  const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+  return start <= end && start < size ? { start, end } : 'invalid';
+}
+
+function sendFile(req, res, { file, size }, type) {
+  const headers = {
+    'Content-Type': type,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  const range = parseRange(req.headers.range, size);
+  if (range === 'invalid') {
+    res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end();
+    return;
+  }
+  if (range) {
+    headers['Content-Range'] = `bytes ${range.start}-${range.end}/${size}`;
+    headers['Content-Length'] = range.end - range.start + 1;
+  } else {
+    headers['Content-Length'] = size;
+  }
+  res.writeHead(range ? 206 : 200, headers);
+  if (req.method === 'HEAD' || size === 0) {
+    res.end();
+    return;
+  }
+  // Abgebrochene Abrufe sind normal, etwa wenn ein Ton neu gestartet wird.
+  pipeline(createReadStream(file, range ?? {}), res, () => {});
+}
+
+function sendText(res, status, text) {
+  res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' }).end(text);
+}
+
+export function createSoundboard({
+  soundsDir = path.join(ROOT, 'sounds'),
+  publicDir = path.join(ROOT, 'public'),
+} = {}) {
+  return createServer(async (req, res) => {
+    try {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return sendText(res, 405, 'Nicht erlaubt');
+
+      let pathname;
+      try {
+        pathname = decodeURIComponent(req.url.split('?')[0]);
+      } catch {
+        return sendText(res, 400, 'Ungültige Adresse');
+      }
+
+      if (pathname === '/api/sounds') {
+        const body = JSON.stringify(await listSounds(soundsDir));
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(req.method === 'HEAD' ? undefined : body);
+      }
+
+      const isSound = pathname.startsWith('/sounds/');
+      const relative = isSound ? pathname.slice('/sounds/'.length) : pathname === '/' ? 'index.html' : pathname.slice(1);
+      const type = (isSound ? AUDIO_TYPES : PAGE_TYPES)[path.extname(relative).toLowerCase()];
+      const found = type && (await resolveInside(isSound ? soundsDir : publicDir, relative));
+      return found ? sendFile(req, res, found, type) : sendText(res, 404, 'Nicht gefunden');
+    } catch (error) {
+      console.error(error);
+      if (!res.headersSent) sendText(res, 500, 'Serverfehler');
+      else res.destroy();
+    }
+  });
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT ?? 8095);
+  const host = process.env.HOST ?? '127.0.0.1';
+  createSoundboard().listen(port, host, () => {
+    console.log(`Soundboard läuft: http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
+  });
+}

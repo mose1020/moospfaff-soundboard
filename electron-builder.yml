@@ -1,0 +1,30 @@
+appId: de.moospfaff.soundboard
+productName: Moospfaff Soundboard
+directories:
+  output: dist
+  buildResources: desktop/build
+files:
+  - server.js
+  - package.json
+  - desktop/*.js
+  - desktop/*.cjs
+  - public/**
+  - sounds/**
+# Der Server liest die Töne als normale Dateien von der Platte.
+asar: false
+electronLanguages: [de, en-US]
+win:
+  target:
+    - target: nsis
+      arch: x64
+  icon: desktop/build/icon.png
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+  shortcutName: Moospfaff Soundboard
+  artifactName: Moospfaff-Soundboard-Setup-${version}.${ext}
+publish:
+  provider: github
+  owner: mose1020
+  repo: moospfaff-soundboard
