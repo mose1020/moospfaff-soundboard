@@ -28,14 +28,12 @@ Tondateien in den Ordner `sounds/` legen und die Seite neu laden. Es gehen MP3, 
 |---|---|---|
 | Huhn | [Chicken clucking](https://freesound.org/people/Breviceps/sounds/456803/) von Breviceps, gekürzt | CC0 |
 | Baum fällen | Axtschläge: [timber.wav](https://freesound.org/people/hazure/sounds/23709/) von hazure, gekürzt, langsamer und lauter gemacht. Fallender Baum: [Big Tree Fall in Forest](https://freesound.org/people/Kinoton/sounds/494071/) von Kinoton, gekürzt | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (Namensnennung nötig) und CC0 |
-| Johannes, Rosina, Geblubber | Eigene Aufnahmen, zugeschnitten | – |
+| Johannes, Rosina | Eigene Aufnahmen, zugeschnitten | – |
 | Aufgescheuchte Hühner | [Agitated Chickens in Hen House](https://freesound.org/people/craigsmith/sounds/479594/) und [Chickens Agitated and Excited](https://freesound.org/people/craigsmith/sounds/479584/) von craigsmith, gekürzt, gemischt und lauter gemacht | CC0 |
 | Kategorie Lied: „Moospfaff“ | Das ganze Lied „Moospfaff“, leiser gemacht | Veröffentlichung erlaubt |
-| Erdmann, Muderboden | Ausschnitte aus dem Lied „Moospfaff“, zugeschnitten | Veröffentlichung erlaubt |
+| Erdmann | Ausschnitt aus dem Lied „Moospfaff“, zugeschnitten | Veröffentlichung erlaubt |
 | Kategorie Geist: „Grund und Boden“, die drei Wörter einzeln und „Moos“ | Eigene Aufnahmen, tiefer und langsamer gemacht, mit Hall, in zwei Tonhöhen | – |
-| Kategorie Geist: „Muderboden“ | Derselbe Liedausschnitt wie oben, tiefer und langsamer gemacht, mit tiefem Grundton und wenig Hall, in zwei Tonhöhen | Veröffentlichung erlaubt |
-| Traurige Posaune, Ba-dum-tss, Grillen, Falsch | Bekannte Meme-Geräusche, für dieses Projekt am Rechner selbst erzeugt, keine Kopien der Originale | – |
-| Dun dun duuun | [Dun Dun Duuun v.01](https://freesound.org/s/215558/) von divenorth, gekürzt | CC0 |
+| Kategorie Geist: „Muderboden“ | Ausschnitt aus dem Lied „Moospfaff“, tiefer und langsamer gemacht, mit tiefem Grundton und wenig Hall, in zwei Tonhöhen | Veröffentlichung erlaubt |
 | Pinkeln | Am Rechner selbst erzeugt, gemischt mit Tropfen aus [Peeing outside.WAV](https://freesound.org/s/346674/) (Nutzerkonto dort gelöscht) | CC0 |
 
 Das Bild `public/moospfaff.svg` ist für dieses Projekt gezeichnet.
