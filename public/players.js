@@ -121,6 +121,7 @@ export class MemoryPlayer extends EventTarget {
 
   async play() {
     this.paused = false;
+    this.dispatchEvent(new Event('play'));
     this.#context.resume(); // Muss direkt beim Antippen passieren, sonst bleibt es auf dem iPhone stumm
     if (this.#buffer) this.#start();
     else {

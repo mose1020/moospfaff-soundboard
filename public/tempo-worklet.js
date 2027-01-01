@@ -20,6 +20,7 @@ class TempoProcessor extends AudioWorkletProcessor {
     this.delay = (this.near + this.far) / 2;
     this.fading = 0;
     this.oldDelay = 0;
+    this.silent = SIZE;
   }
 
   read(ring, delay) {
@@ -58,6 +59,9 @@ class TempoProcessor extends AudioWorkletProcessor {
 
   process([input], [output], { ratio: [ratio] }) {
     const frames = output[0].length;
+    // Ist der ganze Speicher still, gibt es nichts zu rechnen. Das spart Akku, denn jeder Ton hat seinen eigenen Prozessor.
+    this.silent = input.some((channel) => channel.some((value) => value !== 0)) ? 0 : this.silent + frames;
+    if (this.silent > SIZE + frames) return true;
     for (let i = 0; i < frames; i++) {
       for (let c = 0; c < 2; c++) this.rings[c][this.write & MASK] = (input[c] ?? input[0])?.[i] ?? 0;
       if (!this.fading && (this.delay < this.near || this.delay > this.far)) {

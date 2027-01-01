@@ -16,7 +16,7 @@ function element(tag, props = {}, ...children) {
 
 function createPad({ label, urls, long }, createPlayer = createFilePlayer) {
   let url = urls.at(-1);
-  const audio = createPlayer({ long });
+  const audio = createPlayer({ label, long });
   audio.select(url);
   audio.volume = volume.value / 100;
 
@@ -127,8 +127,15 @@ function createSwitch(name, variants, groupPads) {
 }
 
 function createSection({ name, variants, sounds }) {
-  let latest; // „Anhören“ spielt den zuletzt benutzten Ton
-  const mixer = MIXER_FOR.includes(name) && createMixer({ name, preview: () => latest.restart(), element, storage });
+  let latest;
+  const mixer = MIXER_FOR.includes(name) && createMixer({
+    name,
+    labels: sounds.map(({ label }) => label),
+    // „Anhören“ spielt den gewählten Ton, bei „Alle“ den zuletzt benutzten
+    preview: (label) => (label === null ? latest : created[sounds.findIndex((sound) => sound.label === label)].pad).restart(),
+    element,
+    storage,
+  });
   const created = sounds.map((sound) => createPad(sound, mixer?.createPlayer));
   const heading = element('div', { className: 'heading' });
   if (name) heading.append(element('h2', {}, name));

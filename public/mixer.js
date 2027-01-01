@@ -1,4 +1,5 @@
-// Regler für eine Kategorie. Solange alles auf Normal steht, gibt der Mischer die Töne unverändert weiter.
+// Regler für eine Kategorie, gemeinsam für alle Töne oder für jeden einzeln.
+// Solange alles auf Normal steht, gibt der Mischer die Töne unverändert weiter.
 import { loadFile, MemoryPlayer } from './players.js';
 
 const number = (value) => String(Math.abs(value)).replace('.', ',');
@@ -64,7 +65,16 @@ const LIMIT_CURVE = Float32Array.from({ length: 16385 }, (_, i) => {
 const WORKLET_DELAY = 0.035; // Sekunden
 const SOFT = 0.012; // So lange blendet „Alles stoppen“ aus, damit es nicht knackt
 
-export function createChain(context, { withTempo }) {
+// Der gemeinsame Ausgang aller Töne
+export function createOutput(context) {
+  const output = new GainNode(context, { gain: 1 / HEADROOM });
+  output.connect(new WaveShaperNode(context, { curve: LIMIT_CURVE })).connect(context.destination);
+  return output;
+}
+
+// Ein Weg durch den Mischer. Er rechnet nur, solange er wach ist, denn Hall kostet auf dem Handy viel Leistung.
+// Fertig berechnete Räume liegen in "rooms", damit sich mehrere Wege sie teilen.
+export function createChain(context, { withTempo, output, rooms = new Map() }) {
   const gain = (value) => new GainNode(context, { gain: value });
   const input = gain(1);
   const bass = new BiquadFilterNode(context, { type: 'lowshelf', frequency: 180 });
@@ -112,24 +122,39 @@ export function createChain(context, { withTempo }) {
   voice.connect(echo).connect(echoLevel).connect(volume);
   echo.connect(echoAgain).connect(echo);
 
-  const limiter = new WaveShaperNode(context, { curve: LIMIT_CURVE });
-  volume.connect(gain(1 / HEADROOM)).connect(limiter).connect(context.destination);
 
-  let roomLength, roomTimer;
+  let roomLength, roomTimer, sleepTimer, tail;
+  let awake = false;
   const setRoom = (length) => {
     roomLength = length;
-    reverb.buffer = createRoom(context, length);
+    if (!rooms.has(length)) rooms.set(length, createRoom(context, length));
+    reverb.buffer = rooms.get(length);
+  };
+  const sleep = () => {
+    volume.disconnect();
+    awake = false;
   };
   return {
     input,
+    get awake() { return awake; },
+    wake() {
+      clearTimeout(sleepTimer);
+      if (!awake) volume.connect(output);
+      awake = true;
+    },
+    // Schläft erst ein, wenn Hall und Echo ausgeklungen sind
+    rest() {
+      clearTimeout(sleepTimer);
+      sleepTimer = setTimeout(sleep, tail * 1000);
+    },
     apply(settings, glide = 0.02) {
       const set = (param, value) => (glide ? param.setTargetAtTime(value, context.currentTime, glide) : (param.value = value));
       clearTimeout(roomTimer);
       if (settings.reverb && settings.room !== roomLength) {
-        // Einen neuen Raum zu berechnen dauert etwas, deshalb nicht bei jedem Zwischenschritt des Reglers
-        if (roomLength && glide) roomTimer = setTimeout(setRoom, 150, settings.room);
-        else setRoom(settings.room);
+        // Einen neuen Raum zu berechnen dauert etwas. Das soll weder einen Ton aufhalten noch bei jedem Zwischenschritt des Reglers passieren.
+        roomTimer = setTimeout(setRoom, roomLength && glide ? 150 : 0, settings.room);
       }
+      tail = 0.5 + Math.max(settings.reverb && settings.room, settings.gap * 9);
       if (tempo) {
         const active = settings.tempo !== 100;
         // Was gerade im Speicher des Worklets steckt, hat noch das alte Tempo
@@ -149,6 +174,7 @@ export function createChain(context, { withTempo }) {
     },
     close() {
       clearTimeout(roomTimer);
+      clearTimeout(sleepTimer);
       const now = context.currentTime;
       volume.gain.cancelScheduledValues(now);
       volume.gain.setValueAtTime(volume.gain.value, now);
@@ -157,21 +183,30 @@ export function createChain(context, { withTempo }) {
         oscillators.forEach((oscillator) => oscillator.stop());
         input.disconnect();
         echoAgain.disconnect();
-        limiter.disconnect();
+        volume.disconnect();
       }, 100);
     },
   };
 }
 
-export function createMixer({ name, preview, element, storage }) {
+export function createMixer({ name, labels, preview, element, storage }) {
   const key = `mixer:${name}`;
+  const ownKey = `${key}:einzeln`;
   const context = new AudioContext({ latencyHint: 'interactive' });
   const canChangeTempo = Boolean(context.audioWorklet); // Fehlt ohne https, außer auf dem eigenen Rechner
-  const players = [];
+  const output = createOutput(context);
+  const rooms = new Map();
   const buffers = new Map();
-  let settings = cleanSettings(storage(() => JSON.parse(localStorage.getItem(key))));
-  let chain, withTempo = false;
-  const isNormal = () => Object.keys(NORMAL).every((id) => settings[id] === NORMAL[id]);
+  let withTempo = false;
+
+  const saved = (from) => storage(() => JSON.parse(localStorage.getItem(from)));
+  let common = cleanSettings(saved(key));
+  const own = new Map(Object.entries(saved(ownKey) ?? {})
+    .filter(([label]) => labels.includes(label))
+    .map(([label, settings]) => [label, cleanSettings(settings)]));
+  let selected = null; // Der Ton, für den die Regler gerade gelten, oder null für alle
+  const settingsOf = (label) => own.get(label) ?? common;
+  const isNormal = (settings) => Object.keys(NORMAL).every((id) => settings[id] === NORMAL[id]);
 
   // Ein stumm geschaltetes iPhone soll die Töne trotzdem abspielen, so wie alle anderen
   if (navigator.audioSession) navigator.audioSession.type = 'playback';
@@ -184,94 +219,182 @@ export function createMixer({ name, preview, element, storage }) {
     }
     return buffers.get(url);
   };
-  // „Alles stoppen“ baut den Mischer neu auf, damit auch Hall und Echo sofort enden.
-  const connect = () => {
-    const old = chain;
-    chain = createChain(context, { withTempo });
+  // Alle Töne gehen gemeinsam durch den Mischer. Nur wer eigene Einstellungen hat, bekommt einen eigenen Weg.
+  const createFor = (settings) => {
+    const chain = createChain(context, { withTempo, output, rooms });
     chain.apply(settings, 0);
-    players.forEach((player) => player.output.connect(chain.input));
+    return chain;
+  };
+  let commonChain = createFor(common);
+  const ownChains = new Map([...own].map(([label, settings]) => [label, createFor(settings)]));
+  const channels = new Map();
+  const isPlaying = (chain) => [...channels.values()].some(({ player, route }) => !player.paused && route?.chain === chain);
+
+  // Schließt den Ton an den Weg an, der für ihn gilt. Läuft er gerade, wird weich übergeblendet.
+  const connect = (channel) => {
+    const { player, label, route: old } = channel;
+    const chain = ownChains.get(label) ?? commonChain;
+    chain.wake();
+    if (old?.chain === chain) return;
+    const send = new GainNode(context);
+    player.output.connect(send).connect(chain.input);
+    channel.route = { chain, send };
     if (!old) return;
-    // Was noch ausklingt, soll im neuen Mischer keinen Hall mehr auslösen
-    chain.input.gain.setValueAtTime(0, context.currentTime);
-    chain.input.gain.setValueAtTime(1, context.currentTime + SOFT);
-    old.close();
-    setTimeout(() => players.forEach((player) => player.output.disconnect(old.input)), 100);
+    const now = context.currentTime;
+    fade(send, 0, 1, now);
+    fade(old.send, 1, 0, now);
+    release(player, old);
   };
-  const apply = () => {
+  const fade = ({ gain }, from, to, now) => {
+    gain.setValueAtTime(from, now);
+    gain.linearRampToValueAtTime(to, now + 0.02);
+  };
+  const release = (player, { chain, send }) => {
+    if (!isPlaying(chain)) chain.rest();
+    setTimeout(() => {
+      player.output.disconnect(send);
+      send.disconnect();
+    }, 100);
+  };
+  // Nach einer Änderung an den Wegen: Laufende Töne wechseln sofort, die anderen beim nächsten Abspielen.
+  const reroute = (channel) => {
+    if (!channel.player.paused) return connect(channel);
+    const old = channel.route;
+    channel.route = undefined;
+    if (old) release(channel.player, old);
+  };
+  const setRate = ({ player, label }) => {
+    const { pitch, tempo } = settingsOf(label);
     // Die Geschwindigkeit ändert Tonhöhe und Tempo zusammen, der Mischer nimmt den Anteil vom Tempo wieder aus der Tonhöhe.
-    const rate = 2 ** (settings.pitch / 12) * (withTempo ? settings.tempo / 100 : 1);
-    players.forEach((player) => player.setRate(rate, context.currentTime));
-    chain.apply(settings);
+    player.setRate(2 ** (pitch / 12) * (withTempo ? tempo / 100 : 1), context.currentTime);
   };
-  const createPlayer = () => {
+  const createPlayer = ({ label }) => {
     const player = new MemoryPlayer(context, decode);
-    players.push(player);
-    player.output.connect(chain.input);
-    apply();
+    const channel = { label, player };
+    channels.set(label, channel);
+    setRate(channel);
+    player.addEventListener('play', () => connect(channel));
+    player.addEventListener('pause', () => {
+      if (channel.route && !isPlaying(channel.route.chain)) channel.route.chain.rest();
+    });
     return player;
   };
-  connect();
+  const rebuild = (needed) => {
+    const replace = (chain, settings) => {
+      if (!needed(chain)) return chain;
+      chain.close();
+      return createFor(settings);
+    };
+    commonChain = replace(commonChain, common);
+    ownChains.forEach((chain, label) => ownChains.set(label, replace(chain, own.get(label))));
+    channels.forEach(reroute);
+  };
   context.audioWorklet?.addModule('/tempo-worklet.js').then(() => {
     withTempo = true;
-    connect();
-    apply();
+    rebuild(() => true);
+    channels.forEach(setRate);
   }, console.error);
 
   const toggle = element('button', { type: 'button', className: 'mixer-toggle' });
   const listen = element('button', { type: 'button', className: 'mixer-listen' }, 'Anhören');
-  const reset = element('button', { type: 'button' }, 'Alles auf normal');
+  const reset = element('button', { type: 'button' });
+  const hint = element('p');
   const rows = [];
+
+  const createChoice = (label) => {
+    const text = element('span');
+    const input = element('input', { type: 'radio', name: key, checked: label === selected });
+    input.addEventListener('change', () => {
+      selected = label;
+      refresh();
+    });
+    rows.push(() => {
+      text.textContent = `${label ?? 'Alle'}${own.has(label) ? ' •' : ''}`;
+      input.ariaLabel = `${label ?? 'Alle'}${own.has(label) ? ', eigene Einstellung' : ''}`;
+    });
+    return element('label', {}, input, text);
+  };
   const createRow = ([id, { label, min, max, step, show }]) => {
     const value = element('output');
     const input = element('input', { type: 'range', min, max, step });
     input.addEventListener('input', () => {
-      settings[id] = input.valueAsNumber;
+      if (selected !== null && !own.has(selected)) {
+        own.set(selected, { ...common });
+        ownChains.set(selected, createFor(common));
+        reroute(channels.get(selected));
+      }
+      settingsOf(selected)[id] = input.valueAsNumber;
       update();
     });
     rows.push(() => {
-      input.value = settings[id];
-      value.textContent = show(settings[id]);
+      input.value = settingsOf(selected)[id];
+      value.textContent = show(settingsOf(selected)[id]);
       input.setAttribute('aria-valuetext', value.textContent);
     });
     return element('label', { hidden: id === 'tempo' && !canChangeTempo }, element('span', {}, label), value, input);
   };
+  const choices = element('div', { className: 'choices', role: 'radiogroup', ariaLabel: 'Regler gelten für' },
+    ...[null, ...labels].map(createChoice));
   const panel = element('div', { className: 'mixer', hidden: true },
+    element('div', { className: 'mixer-target' }, choices, hint),
     ...Object.entries(GROUPS).map(([title, controls]) => element('fieldset', {},
       element('legend', {}, title), ...Object.entries(controls).map(createRow))),
     element('div', { className: 'mixer-actions' }, listen, reset));
 
   const refresh = () => {
     rows.forEach((row) => row());
-    toggle.textContent = isNormal() ? 'Regler' : 'Regler •';
-    toggle.ariaLabel = `Regler für „${name}“${isNormal() ? '' : ', verändert'}`;
-    reset.disabled = isNormal();
+    const changed = own.size > 0 || !isNormal(common);
+    toggle.textContent = changed ? 'Regler •' : 'Regler';
+    toggle.ariaLabel = `Regler für „${name}“${changed ? ', verändert' : ''}`;
+    if (selected === null) {
+      hint.textContent = own.size ? 'Gilt für alle Töne ohne eigene Einstellung. Die mit Punkt haben eine eigene.' : 'Gilt für alle Töne.';
+      reset.textContent = 'Auf normal';
+      reset.disabled = isNormal(common);
+    } else {
+      hint.textContent = own.has(selected) ? `Eigene Einstellung für „${selected}“, automatisch gespeichert.`
+        : `„${selected}“ klingt wie bei „Alle“ eingestellt. Wenn du etwas änderst, gilt es nur für diesen Ton.`;
+      reset.textContent = 'Wieder wie „Alle“';
+      reset.disabled = !own.has(selected);
+    }
   };
   const update = () => {
-    apply();
+    (ownChains.get(selected) ?? commonChain).apply(settingsOf(selected));
+    channels.forEach(setRate);
     refresh();
-    storage(() => localStorage.setItem(key, JSON.stringify(settings)));
+    storage(() => {
+      localStorage.setItem(key, JSON.stringify(common));
+      localStorage.setItem(ownKey, JSON.stringify(Object.fromEntries(own)));
+    });
   };
   toggle.addEventListener('click', () => {
     panel.hidden = !panel.hidden;
     toggle.setAttribute('aria-expanded', !panel.hidden);
   });
   toggle.setAttribute('aria-expanded', false);
-  listen.addEventListener('click', preview);
+  listen.addEventListener('click', () => preview(selected));
   reset.addEventListener('click', () => {
-    settings = { ...NORMAL };
+    if (selected === null) common = { ...NORMAL };
+    else {
+      const old = ownChains.get(selected);
+      own.delete(selected);
+      ownChains.delete(selected);
+      reroute(channels.get(selected));
+      setTimeout(old.close, 100); // Erst wenn der Ton übergeblendet ist
+    }
     update();
   });
   refresh();
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) context.resume();
-    else if (players.every((player) => player.paused)) context.suspend(); // Spart Akku
+    else if ([...channels.values()].every(({ player }) => player.paused)) context.suspend(); // Spart Akku
   });
 
   return {
     toggle,
     panel,
     createPlayer,
-    silence: connect,
+    // „Alles stoppen“ baut die Wege neu auf, auf denen noch etwas klingt, damit auch Hall und Echo sofort enden.
+    silence: () => rebuild((chain) => chain.awake),
   };
 }
