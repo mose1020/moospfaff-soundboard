@@ -28,7 +28,7 @@ Tondateien in den Ordner `sounds/` legen und die Seite neu laden. Es gehen MP3, 
 |---|---|---|
 | Huhn | [Chicken clucking](https://freesound.org/people/Breviceps/sounds/456803/) von Breviceps, gekürzt | CC0 |
 | Baum fällen | Axtschläge: [timber.wav](https://freesound.org/people/hazure/sounds/23709/) von hazure, gekürzt, langsamer und lauter gemacht. Fallender Baum: [Big Tree Fall in Forest](https://freesound.org/people/Kinoton/sounds/494071/) von Kinoton, gekürzt | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (Namensnennung nötig) und CC0 |
-| Johannes, Rosina | Eigene Aufnahmen, zugeschnitten | – |
+| Johannes, Rosina, Jakob | Eigene Aufnahmen, zugeschnitten | – |
 | Aufgescheuchte Hühner | [Agitated Chickens in Hen House](https://freesound.org/people/craigsmith/sounds/479594/) und [Chickens Agitated and Excited](https://freesound.org/people/craigsmith/sounds/479584/) von craigsmith, gekürzt, gemischt und lauter gemacht | CC0 |
 | Kategorie Lied: „Moospfaff“ | Das ganze Lied „Moospfaff“, leiser gemacht | Veröffentlichung erlaubt |
 | Erdmann | Ausschnitt aus dem Lied „Moospfaff“, zugeschnitten | Veröffentlichung erlaubt |
