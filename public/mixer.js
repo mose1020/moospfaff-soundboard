@@ -1,4 +1,6 @@
-// Regler für eine Kategorie. Solange alles auf Normal steht, laufen die Töne unverändert am Mischer vorbei.
+// Regler für eine Kategorie. Solange alles auf Normal steht, gibt der Mischer die Töne unverändert weiter.
+import { loadFile, MemoryPlayer } from './players.js';
+
 const number = (value) => String(Math.abs(value)).replace('.', ',');
 const percent = (value) => `${value} %`;
 const seconds = (value) => `${number(value)} s`;
@@ -59,6 +61,9 @@ const LIMIT_CURVE = Float32Array.from({ length: 16385 }, (_, i) => {
   return over > 0 ? Math.sign(x) * (0.8 + 0.18 * Math.tanh(over / 0.18)) : x;
 });
 
+const WORKLET_DELAY = 0.035; // Sekunden
+const SOFT = 0.012; // So lange blendet „Alles stoppen“ aus, damit es nicht knackt
+
 export function createChain(context, { withTempo }) {
   const gain = (value) => new GainNode(context, { gain: value });
   const input = gain(1);
@@ -110,18 +115,25 @@ export function createChain(context, { withTempo }) {
   const limiter = new WaveShaperNode(context, { curve: LIMIT_CURVE });
   volume.connect(gain(1 / HEADROOM)).connect(limiter).connect(context.destination);
 
-  let roomLength;
+  let roomLength, roomTimer;
+  const setRoom = (length) => {
+    roomLength = length;
+    reverb.buffer = createRoom(context, length);
+  };
   return {
     input,
     apply(settings, glide = 0.02) {
       const set = (param, value) => (glide ? param.setTargetAtTime(value, context.currentTime, glide) : (param.value = value));
+      clearTimeout(roomTimer);
       if (settings.reverb && settings.room !== roomLength) {
-        roomLength = settings.room;
-        reverb.buffer = createRoom(context, roomLength);
+        // Einen neuen Raum zu berechnen dauert etwas, deshalb nicht bei jedem Zwischenschritt des Reglers
+        if (roomLength && glide) roomTimer = setTimeout(setRoom, 150, settings.room);
+        else setRoom(settings.room);
       }
       if (tempo) {
         const active = settings.tempo !== 100;
-        set(tempo.parameters.get('ratio'), 100 / settings.tempo);
+        // Was gerade im Speicher des Worklets steckt, hat noch das alte Tempo
+        tempo.parameters.get('ratio').setValueAtTime(100 / settings.tempo, context.currentTime + (glide ? WORKLET_DELAY : 0));
         set(direct.gain, active ? 0 : 1);
         set(shifted.gain, active ? 1 : 0);
       }
@@ -136,64 +148,74 @@ export function createChain(context, { withTempo }) {
       set(volume.gain, settings.volume / 100);
     },
     close() {
-      oscillators.forEach((oscillator) => oscillator.stop());
-      input.disconnect();
-      echoAgain.disconnect();
-      limiter.disconnect();
+      clearTimeout(roomTimer);
+      const now = context.currentTime;
+      volume.gain.cancelScheduledValues(now);
+      volume.gain.setValueAtTime(volume.gain.value, now);
+      volume.gain.linearRampToValueAtTime(0, now + SOFT);
+      setTimeout(() => {
+        oscillators.forEach((oscillator) => oscillator.stop());
+        input.disconnect();
+        echoAgain.disconnect();
+        limiter.disconnect();
+      }, 100);
     },
   };
 }
 
-export function createMixer({ name, sounds, preview, element, storage }) {
+export function createMixer({ name, preview, element, storage }) {
   const key = `mixer:${name}`;
-  const canChangeTempo = 'audioWorklet' in (globalThis.BaseAudioContext?.prototype ?? {}) && isSecureContext;
+  const context = new AudioContext({ latencyHint: 'interactive' });
+  const canChangeTempo = Boolean(context.audioWorklet); // Fehlt ohne https, außer auf dem eigenen Rechner
+  const players = [];
+  const buffers = new Map();
   let settings = cleanSettings(storage(() => JSON.parse(localStorage.getItem(key))));
-  let context, chain, sources, withTempo = false;
+  let chain, withTempo = false;
   const isNormal = () => Object.keys(NORMAL).every((id) => settings[id] === NORMAL[id]);
 
-  const disconnect = () => {
-    sources?.forEach((source) => source.disconnect());
-    chain?.close();
-    chain = undefined;
+  // Ein stumm geschaltetes iPhone soll die Töne trotzdem abspielen, so wie alle anderen
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+
+  const decode = (url, urgent) => {
+    const file = loadFile(url, urgent);
+    if (!buffers.has(url)) {
+      buffers.set(url, file.then((blob) => blob.arrayBuffer()).then((data) => context.decodeAudioData(data)));
+      buffers.get(url).catch(() => buffers.delete(url));
+    }
+    return buffers.get(url);
   };
-  // Einmal angeschlossene Töne brauchen den Mischer auch dann, wenn wieder alles auf Normal steht.
-  const needsChain = () => context && !chain && (sources || !isNormal());
+  // „Alles stoppen“ baut den Mischer neu auf, damit auch Hall und Echo sofort enden.
   const connect = () => {
-    disconnect();
-    sources ??= sounds.map((audio) => context.createMediaElementSource(audio));
+    const old = chain;
     chain = createChain(context, { withTempo });
     chain.apply(settings, 0);
-    sources.forEach((source) => source.connect(chain.input));
+    players.forEach((player) => player.output.connect(chain.input));
+    if (!old) return;
+    // Was noch ausklingt, soll im neuen Mischer keinen Hall mehr auslösen
+    chain.input.gain.setValueAtTime(0, context.currentTime);
+    chain.input.gain.setValueAtTime(1, context.currentTime + SOFT);
+    old.close();
+    setTimeout(() => players.forEach((player) => player.output.disconnect(old.input)), 100);
   };
   const apply = () => {
     // Die Geschwindigkeit ändert Tonhöhe und Tempo zusammen, der Mischer nimmt den Anteil vom Tempo wieder aus der Tonhöhe.
     const rate = 2 ** (settings.pitch / 12) * (withTempo ? settings.tempo / 100 : 1);
-    for (const audio of sounds) {
-      audio.preservesPitch = false;
-      audio.webkitPreservesPitch = false;
-      audio.defaultPlaybackRate = rate; // Gilt auch nach dem Wechsel zwischen „Tiefer“ und „Höher“
-      audio.playbackRate = rate;
-    }
-    if (needsChain()) connect();
-    else chain?.apply(settings);
+    players.forEach((player) => player.setRate(rate, context.currentTime));
+    chain.apply(settings);
   };
-  const open = () => {
-    if (context) return;
-    context = new AudioContext({ latencyHint: 'interactive' });
-    if (!canChangeTempo) return;
-    context.audioWorklet.addModule('/tempo-worklet.js').then(() => {
-      withTempo = true;
-      if (chain) connect();
-      apply();
-    }, console.error);
+  const createPlayer = () => {
+    const player = new MemoryPlayer(context, decode);
+    players.push(player);
+    player.output.connect(chain.input);
+    apply();
+    return player;
   };
-  // Browser erlauben den Ton erst nach einem Antippen, deshalb wird hier jedes Mal geweckt.
-  const prepare = () => {
-    if (!context && isNormal()) return;
-    open();
-    if (needsChain()) connect();
-    if (context.state !== 'running') context.resume();
-  };
+  connect();
+  context.audioWorklet?.addModule('/tempo-worklet.js').then(() => {
+    withTempo = true;
+    connect();
+    apply();
+  }, console.error);
 
   const toggle = element('button', { type: 'button', className: 'mixer-toggle' });
   const listen = element('button', { type: 'button', className: 'mixer-listen' }, 'Anhören');
@@ -225,7 +247,6 @@ export function createMixer({ name, sounds, preview, element, storage }) {
     reset.disabled = isNormal();
   };
   const update = () => {
-    prepare();
     apply();
     refresh();
     storage(() => localStorage.setItem(key, JSON.stringify(settings)));
@@ -233,7 +254,6 @@ export function createMixer({ name, sounds, preview, element, storage }) {
   toggle.addEventListener('click', () => {
     panel.hidden = !panel.hidden;
     toggle.setAttribute('aria-expanded', !panel.hidden);
-    open();
   });
   toggle.setAttribute('aria-expanded', false);
   listen.addEventListener('click', preview);
@@ -241,14 +261,17 @@ export function createMixer({ name, sounds, preview, element, storage }) {
     settings = { ...NORMAL };
     update();
   });
-  if (!isNormal()) open();
-  apply();
   refresh();
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) context.resume();
+    else if (players.every((player) => player.paused)) context.suspend(); // Spart Akku
+  });
 
   return {
     toggle,
     panel,
-    prepare,
-    silence: disconnect, // „Alles stoppen“ beendet auch Hall und Echo sofort, der nächste Ton schließt wieder an
+    createPlayer,
+    silence: connect,
   };
 }

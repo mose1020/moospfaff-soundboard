@@ -85,6 +85,20 @@ test('Teilabrufe', async () => {
   assert.equal((await get('bytes=50-')).status, 416);
 });
 
+test('Unveränderte Dateien werden nicht noch einmal übertragen', async () => {
+  const url = `${base}/sounds/2_Anfang.mp3`;
+  const etag = (await fetch(url)).headers.get('etag');
+  const again = await fetch(url, { headers: { 'if-none-match': etag } });
+  assert.equal(again.status, 304);
+  assert.equal(await again.text(), '');
+  const part = (ifRange) => fetch(url, { headers: { range: 'bytes=2-4', 'if-range': ifRange } });
+  assert.equal((await part(etag)).status, 206);
+  assert.equal((await part('"alt"')).status, 200, 'geänderte Datei kommt ganz');
+  await writeFile(path.join(dir, 'sounds', '2_Anfang.mp3'), '01234567890');
+  assert.equal((await fetch(url, { headers: { 'if-none-match': etag } })).status, 200);
+  await writeFile(path.join(dir, 'sounds', '2_Anfang.mp3'), '0123456789');
+});
+
 test('Nichts außerhalb der freigegebenen Ordner ist erreichbar', async () => {
   assert.equal(await rawStatus('/sounds/../geheim.mp3'), 404);
   assert.equal(await rawStatus('/sounds/..%2fgeheim.mp3'), 404);

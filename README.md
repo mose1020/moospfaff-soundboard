@@ -20,7 +20,7 @@ Tondateien in den Ordner `sounds/` legen und die Seite neu laden. Es gehen MP3, 
 - **Reihenfolge:** Eine Zahl vorne sortiert und wird nicht angezeigt, z. B. `01_Huhn.mp3`.
 - **Kategorien:** Jeder Unterordner wird zu einer eigenen Kategorie. Auch hier sortiert die Zahl vorne und wird nicht angezeigt. Zurzeit gibt es `1_Wald_und_Hof`, `2_Geist`, `3_Quatsch` und `4_Lied`.
 - **Fassungen:** Unterordner in einer Kategorie sind verschiedene Fassungen derselben Töne, z. B. `2_Geist/1_Tiefer` und `2_Geist/2_Höher`. Neben dem Namen der Kategorie erscheint dann ein Schalter. Töne mit gleichem Namen teilen sich einen Knopf.
-- **Lieder:** Dateien über 1 MB gelten als Lied. Sie werden erst beim Abspielen geladen, und erneutes Antippen stoppt sie.
+- **Lieder:** Dateien über 1 MB gelten als Lied. Sie werden erst beim Abspielen geladen, und erneutes Antippen stoppt sie. Alle kürzeren Töne lädt die Seite gleich am Anfang in den Speicher.
 
 ### Herkunft der Töne
 

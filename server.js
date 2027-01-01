@@ -90,7 +90,7 @@ async function resolveInside(baseDir, relative) {
     const file = await realpath(path.join(base, relative));
     if (!file.startsWith(base + path.sep)) return null;
     const info = await stat(file);
-    return info.isFile() ? { file, size: info.size } : null;
+    return info.isFile() ? { file, size: info.size, etag: `"${info.size}-${Math.round(info.mtimeMs)}"` } : null;
   } catch {
     return null;
   }
@@ -105,14 +105,20 @@ function parseRange(header, size) {
   return start <= end && start < size ? { start, end } : 'invalid';
 }
 
-function sendFile(req, res, { file, size }, type) {
+function sendFile(req, res, { file, size, etag }, type) {
   const headers = {
     'Content-Type': type,
     'Accept-Ranges': 'bytes',
-    'Cache-Control': 'no-cache',
+    'Cache-Control': 'no-cache', // Der Browser behält die Datei und fragt nur nach, ob sie sich geändert hat
+    ETag: etag,
     'X-Content-Type-Options': 'nosniff',
   };
-  const range = parseRange(req.headers.range, size);
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, headers).end();
+    return;
+  }
+  const sameFile = [undefined, etag].includes(req.headers['if-range']);
+  const range = sameFile ? parseRange(req.headers.range, size) : null;
   if (range === 'invalid') {
     res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end();
     return;
@@ -129,6 +135,7 @@ function sendFile(req, res, { file, size }, type) {
     return;
   }
   // Abgebrochene Abrufe sind normal, etwa wenn ein Ton neu gestartet wird.
+  if (res.destroyed) return;
   pipeline(createReadStream(file, range ?? {}), res, () => {});
 }
 

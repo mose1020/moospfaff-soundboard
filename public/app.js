@@ -1,4 +1,5 @@
 import { createMixer } from './mixer.js';
+import { createFilePlayer } from './players.js';
 
 const MIXER_FOR = ['Geist']; // Diese Kategorien bekommen Regler
 const board = document.querySelector('#board');
@@ -13,11 +14,10 @@ function element(tag, props = {}, ...children) {
   return node;
 }
 
-function createPad({ label, urls, long }) {
+function createPad({ label, urls, long }, createPlayer = createFilePlayer) {
   let url = urls.at(-1);
-  const audio = new Audio();
-  audio.preload = long ? 'metadata' : 'auto'; // Ein ganzes Lied erst beim Abspielen laden
-  audio.src = url;
+  const audio = createPlayer({ long });
+  audio.select(url);
   audio.volume = volume.value / 100;
 
   const button = element('button', { type: 'button', className: 'pad' }, label);
@@ -38,7 +38,7 @@ function createPad({ label, urls, long }) {
     loopButton.querySelector('span').textContent = on ? 'Schleife an' : 'Schleife aus';
   };
   const reset = () => {
-    button.classList.remove('playing');
+    button.classList.remove('playing', 'loading');
     button.style.setProperty('--progress', 0);
   };
   const markBroken = () => {
@@ -50,7 +50,9 @@ function createPad({ label, urls, long }) {
     button.append(element('small', {}, 'Lässt sich nicht abspielen'));
   };
 
+  audio.addEventListener('waiting', () => button.classList.add('loading'));
   audio.addEventListener('playing', () => {
+    button.classList.remove('loading');
     button.classList.add('playing');
     showProgress();
   });
@@ -66,22 +68,22 @@ function createPad({ label, urls, long }) {
 
   // Wechselt die Fassung erst, wenn der Ton nicht mehr läuft. So bricht der Schalter nie etwas ab.
   const load = () => {
-    if (audio.paused && audio.getAttribute('src') !== url) audio.src = url;
-  };
-  const start = () => {
-    pad.prepare?.();
-    audio.play().catch((error) => {
-      if (error.name === 'NotSupportedError') markBroken();
-    });
+    if (audio.paused) audio.select(url);
   };
   const pad = {
     audio,
     // Erneutes Antippen startet den Ton von vorne. Ein Lied und eine Schleife stoppt es.
     play() {
-      if ((audio.loop || long) && !audio.paused) return pad.stop();
-      if (audio.getAttribute('src') !== url) audio.src = url;
-      else if (audio.currentTime) audio.currentTime = 0;
-      start();
+      if ((audio.loop || long) && !audio.paused) pad.stop();
+      else pad.restart();
+    },
+    restart() {
+      pad.onuse?.();
+      audio.select(url);
+      if (audio.currentTime) audio.currentTime = 0;
+      audio.play().catch((error) => {
+        if (error.name === 'NotSupportedError') markBroken();
+      });
     },
     // Schaltet nur um, damit ein Verklicken nie etwas startet oder abbricht.
     // Ein laufender Ton geht in die Schleife über oder spielt nach dem Ausschalten noch zu Ende.
@@ -96,6 +98,9 @@ function createPad({ label, urls, long }) {
       url = urls[index] ?? urls[0];
       load();
     },
+    // Erst die eingestellte Fassung aller Töne laden, danach die übrigen
+    keepCurrent: () => audio.keep(url),
+    keepOthers: () => urls.filter((other) => other !== url).forEach((other) => audio.keep(other)),
   };
   button.addEventListener('click', pad.play);
   loopButton.addEventListener('click', pad.toggleLoop);
@@ -122,20 +127,16 @@ function createSwitch(name, variants, groupPads) {
 }
 
 function createSection({ name, variants, sounds }) {
-  const created = sounds.map(createPad);
+  let latest; // „Anhören“ spielt den zuletzt benutzten Ton
+  const mixer = MIXER_FOR.includes(name) && createMixer({ name, preview: () => latest.restart(), element, storage });
+  const created = sounds.map((sound) => createPad(sound, mixer?.createPlayer));
   const heading = element('div', { className: 'heading' });
   if (name) heading.append(element('h2', {}, name));
   if (variants.length > 1) heading.append(createSwitch(name, variants, created.map(({ pad }) => pad)));
   const nodes = [heading];
-  if (MIXER_FOR.includes(name)) {
-    let latest = created[0].pad; // „Anhören“ spielt den zuletzt benutzten Ton
-    const mixer = createMixer({ name, sounds: created.map(({ pad }) => pad.audio), preview: () => latest.play(), element, storage });
-    created.forEach(({ pad }) => {
-      pad.prepare = () => {
-        latest = pad;
-        mixer.prepare();
-      };
-    });
+  if (mixer) {
+    latest = created[0].pad;
+    created.forEach(({ pad }) => { pad.onuse = () => { latest = pad; }; });
     mixers.push(mixer);
     heading.append(mixer.toggle);
     nodes.push(mixer.panel);
@@ -184,6 +185,8 @@ try {
     showMessage('Noch keine Töne da. Lege Tondateien in den Ordner „sounds“ und lade die Seite neu.');
   } else {
     board.replaceChildren(...groups.map(createSection));
+    pads.forEach((pad) => pad.keepCurrent());
+    pads.forEach((pad) => pad.keepOthers());
   }
 } catch (error) {
   console.error(error);

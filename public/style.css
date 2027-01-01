@@ -102,6 +102,11 @@ main section + section { margin-top: 2rem; }
   transform-origin: left;
 }
 
+/* Ton ist gedrückt, lädt aber noch */
+.pad.loading { border-color: var(--accent); }
+.pad.loading::after { transform: none; animation: loading 1s ease-in-out infinite alternate; }
+@keyframes loading { from { opacity: .15; } to { opacity: .7; } }
+
 /* Schalter für die Dauerschleife, mit Abstand zum Ton-Knopf gegen Verklicken */
 .loop {
   display: flex;
