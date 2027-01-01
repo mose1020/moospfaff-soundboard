@@ -2,6 +2,8 @@
 
 **Windows-Programm:** [neueste Version herunterladen](https://github.com/mose1020/moospfaff-soundboard/releases/latest)
 
+**Docker:** `docker pull ghcr.io/mose1020/moospfaff-soundboard:latest`, siehe [Mit Docker](#mit-docker)
+
 Kleine Website mit Knöpfen, die Töne abspielen. Sie läuft auf dem eigenen Rechner, braucht kein Internet und außer Node.js (ab Version 20) keine weiteren Pakete.
 
 ## Starten
@@ -62,6 +64,27 @@ Im gleichen WLAN, dann für jeden im Netz: `HOST=0.0.0.0 npm start`. Sicherer is
 
 Neue Töne und Änderungen in `public/` sind ohne Neustart da, es reicht, die Seite neu zu laden.
 
+## Mit Docker
+
+Das Image enthält die Website mit allen Tönen und läuft auf normalen PCs (amd64) und auf ARM-Geräten wie Raspberry Pi oder Mac (arm64).
+
+```bash
+docker run -d --name moospfaff-soundboard --restart unless-stopped -p 8095:8095 ghcr.io/mose1020/moospfaff-soundboard:latest
+```
+
+Danach im Browser <http://localhost:8095> öffnen. So ist die Seite auch für andere Geräte im Netz erreichbar. Mit `-p 127.0.0.1:8095:8095` geht sie nur auf diesem Rechner. Ohne https fehlt auf anderen Geräten der Regler „Tempo“.
+
+Auf die neueste Version wechseln:
+
+```bash
+docker pull ghcr.io/mose1020/moospfaff-soundboard:latest
+docker rm -f moospfaff-soundboard
+```
+
+Danach den Befehl zum Starten noch einmal ausführen. Wer eine feste Version möchte, nimmt statt `latest` zum Beispiel `1.8.0`. Eigene Töne statt der mitgelieferten: `-v /pfad/zu/den/toenen:/app/sounds:ro` ergänzen.
+
+GitHub baut das Image bei jeder neuen Version selbst (`.github/workflows/docker.yml`), probiert es aus und stellt es dann als `latest` bereit.
+
 ## Windows-Programm
 
 Das Programm enthält alle Töne und läuft ohne Internet. Gibt es eine neue Version, erscheint oben ein Hinweis. Geladen und installiert wird erst nach einem Klick.
@@ -73,7 +96,7 @@ npm version patch
 git push --follow-tags
 ```
 
-GitHub baut daraufhin das Programm (`.github/workflows/windows.yml`), installiert es zur Probe, spielt jeden Ton einmal ab und stellt es erst dann unter „Releases“ bereit. Danach wird noch geprüft, ob sich eine ältere Version darauf aktualisieren lässt. Ein Probebau ohne Veröffentlichung geht mit `gh workflow run windows.yml`.
+GitHub baut daraufhin das Programm (`.github/workflows/windows.yml`), installiert es zur Probe, spielt jeden Ton einmal ab und stellt es erst dann unter „Releases“ bereit. Danach wird noch geprüft, ob sich eine ältere Version darauf aktualisieren lässt. Ein Probebau ohne Veröffentlichung geht mit `gh workflow run windows.yml`. Das Docker-Image entsteht gleichzeitig.
 
 `npm run desktop` startet das Programm zum Ausprobieren auf diesem Rechner, vorher einmal `npm install`.
 

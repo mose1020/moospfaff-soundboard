@@ -183,4 +183,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   createSoundboard().listen(port, host, () => {
     console.log(`Soundboard läuft: http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
   });
+  // Als erster Prozess in einem Container beendet sich Node nicht von selbst.
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => process.exit());
 }
