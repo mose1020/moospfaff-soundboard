@@ -52,9 +52,15 @@ async function runSmokeTest(file) {
   const result = await window.webContents.executeJavaScript(`(async () => {
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     for (let i = 0; i < 100 && !document.querySelector('.pad'); i++) await wait(100);
-    const pads = [...document.querySelectorAll('.pad')];
+    // Bei Kategorien mit Schalter kommt jeder Ton einmal je Fassung dran
+    const rounds = [...document.querySelectorAll('section')].flatMap((section) => {
+      const options = [...section.querySelectorAll('.switch input')];
+      return (options.length ? options : [null]).map((option) => ({ option, pads: [...section.querySelectorAll('.pad')] }));
+    });
+    const pads = rounds.flatMap(({ option, pads }) => pads.map((pad) => ({ option, pad })));
     const played = [];
-    for (const pad of pads) {
+    for (const { option, pad } of pads) {
+      option?.click();
       pad.click();
       for (let i = 0; i < 50 && !pad.classList.contains('playing'); i++) await wait(50);
       if (pad.classList.contains('playing')) played.push(pad.firstChild.textContent);

@@ -17,6 +17,11 @@ before(async () => {
   await writeFile(path.join(sounds, '2_Anfang.mp3'), '0123456789');
   await writeFile(path.join(sounds, 'notiz.txt'), 'kein Ton');
   await writeFile(path.join(sounds, 'Fasnacht & Co', 'Größe #1.wav'), 'wav');
+  for (const file of ['1_Tiefer/1_Grund.mp3', '1_Tiefer/2_Moos.mp3', '2_Höher/1_Grund.mp3']) {
+    await mkdir(path.dirname(path.join(sounds, 'Geist', file)), { recursive: true });
+    await writeFile(path.join(sounds, 'Geist', file), file);
+  }
+  await writeFile(path.join(sounds, 'Lied.mp3'), Buffer.alloc(1_000_001));
   await symlink(path.join(dir, 'geheim.mp3'), path.join(sounds, 'Fasnacht & Co', 'link.mp3'));
   server = createSoundboard({ soundsDir: sounds });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -44,14 +49,26 @@ test('Namen werden aus dem Dateinamen gebildet', () => {
 
 test('Liste ist sortiert, gruppiert und enthält nur Töne', async () => {
   const groups = await (await fetch(`${base}/api/sounds`)).json();
-  assert.deepEqual(groups.map((g) => g.name), ['', 'Fasnacht & Co']);
-  assert.deepEqual(groups[0].sounds.map((s) => s.label), ['Anfang', 'Ende']);
+  assert.deepEqual(groups.map((g) => g.name), ['', 'Fasnacht & Co', 'Geist']);
+  assert.deepEqual(groups[0].sounds.map((s) => s.label), ['Anfang', 'Ende', 'Lied']);
+  assert.deepEqual(groups[0].sounds.map((s) => s.long), [false, false, true]);
+});
+
+test('Unterordner einer Kategorie sind Fassungen desselben Tons', async () => {
+  const groups = await (await fetch(`${base}/api/sounds`)).json();
+  assert.deepEqual(groups[1].variants, []);
+  const { variants, sounds } = groups[2];
+  assert.deepEqual(variants, ['Tiefer', 'Höher']);
+  assert.deepEqual(sounds.map((s) => s.label), ['Grund', 'Moos']);
+  const texts = (sound) => Promise.all(sound.urls.map(async (url) => (await fetch(base + url)).text()));
+  assert.deepEqual(await texts(sounds[0]), ['1_Tiefer/1_Grund.mp3', '2_Höher/1_Grund.mp3']);
+  assert.deepEqual(await texts(sounds[1]), ['1_Tiefer/2_Moos.mp3', '1_Tiefer/2_Moos.mp3'], 'fehlt eine Fassung, springt die andere ein');
 });
 
 test('Umlaute und Sonderzeichen im Namen funktionieren', async () => {
   const groups = await (await fetch(`${base}/api/sounds`)).json();
   const sound = groups[1].sounds.find((s) => s.label === 'Größe #1');
-  const response = await fetch(base + sound.url);
+  const response = await fetch(base + sound.urls[0]);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('content-type'), 'audio/wav');
   assert.equal(await response.text(), 'wav');

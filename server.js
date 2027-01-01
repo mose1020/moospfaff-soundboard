@@ -34,18 +34,50 @@ export function labelFor(fileName) {
   return base.replace(/^\d+[\s_.-]+(?=\S)/, '').replaceAll('_', ' ').trim() || base;
 }
 
+const isFolder = (entry) => entry.isDirectory() && !entry.name.startsWith('.');
+const LONG = 1_000_000; // Bytes, darüber ist es eher ein ganzes Lied als ein kurzer Ton
+
+async function readFolder(soundsDir, ...folders) {
+  const dir = path.join(soundsDir, ...folders);
+  const entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) => byName(a.name, b.name));
+  const sounds = await Promise.all(entries.filter((e) => e.isFile() && isAudio(e.name)).map(async ({ name }) => ({
+    label: labelFor(name),
+    url: ['/sounds', ...[...folders, name].map(encodeURIComponent)].join('/'),
+    long: (await stat(path.join(dir, name))).size > LONG,
+  })));
+  return { sounds, folders: entries.filter(isFolder).map((e) => e.name) };
+}
+
+// Unterordner einer Kategorie sind Fassungen derselben Töne, etwa tiefer und höher.
+// Gleich benannte Töne teilen sich einen Knopf, "urls" hat dann eine Adresse je Fassung.
+async function readVariants(soundsDir, category, folders) {
+  const variants = [];
+  for (const folder of folders) {
+    const { sounds } = await readFolder(soundsDir, category, folder);
+    if (sounds.length) variants.push({ name: labelFor(folder), sounds });
+  }
+  const labels = [...new Set(variants.flatMap(({ sounds }) => sounds.map((s) => s.label)))];
+  const sounds = labels.map((label) => {
+    const found = variants.map((variant) => variant.sounds.find((s) => s.label === label));
+    const fallback = found.find(Boolean); // Fehlt ein Ton in einer Fassung, springt eine andere ein
+    return { label, urls: found.map((s) => (s ?? fallback).url), long: fallback.long };
+  });
+  return { names: variants.map((v) => v.name), sounds };
+}
+
 // Dateien direkt in sounds/ stehen in der Gruppe "", jeder Unterordner ist eine eigene Gruppe.
 export async function listSounds(soundsDir) {
-  const entries = await readdir(soundsDir, { withFileTypes: true });
-  const folders = entries.filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name);
+  const root = await readFolder(soundsDir);
   const groups = [];
-  for (const folder of ['', ...folders.sort(byName)]) {
-    const names = folder ? await readdir(path.join(soundsDir, folder)) : entries.filter((e) => e.isFile()).map((e) => e.name);
-    const sounds = names.filter(isAudio).sort(byName).map((name) => ({
-      label: labelFor(name),
-      url: ['/sounds', ...(folder ? [folder] : []), name].map((p, i) => (i ? encodeURIComponent(p) : p)).join('/'),
-    }));
-    if (sounds.length) groups.push({ name: folder && labelFor(folder), sounds });
+  for (const folder of ['', ...root.folders]) {
+    const { sounds, folders } = folder ? await readFolder(soundsDir, folder) : { sounds: root.sounds, folders: [] };
+    const variants = await readVariants(soundsDir, folder, folders);
+    const group = {
+      name: folder && labelFor(folder),
+      variants: variants.names,
+      sounds: [...sounds.map(({ label, url, long }) => ({ label, urls: [url], long })), ...variants.sounds],
+    };
+    if (group.sounds.length) groups.push(group);
   }
   return groups;
 }

@@ -18,7 +18,9 @@ Tondateien in den Ordner `sounds/` legen und die Seite neu laden. Es gehen MP3, 
 
 - **Name:** Der Dateiname steht auf dem Knopf. Aus `_` wird ein Leerzeichen.
 - **Reihenfolge:** Eine Zahl vorne sortiert und wird nicht angezeigt, z. B. `01_Huhn.mp3`.
-- **Kategorien:** Jeder Unterordner wird zu einer eigenen Kategorie. Auch hier sortiert die Zahl vorne und wird nicht angezeigt. Zurzeit gibt es `1_Wald_und_Hof`, `2_Geist` und `3_Quatsch`.
+- **Kategorien:** Jeder Unterordner wird zu einer eigenen Kategorie. Auch hier sortiert die Zahl vorne und wird nicht angezeigt. Zurzeit gibt es `1_Wald_und_Hof`, `2_Geist`, `3_Quatsch` und `4_Lied`.
+- **Fassungen:** Unterordner in einer Kategorie sind verschiedene Fassungen derselben Töne, z. B. `2_Geist/1_Tiefer` und `2_Geist/2_Höher`. Neben dem Namen der Kategorie erscheint dann ein Schalter. Töne mit gleichem Namen teilen sich einen Knopf.
+- **Lieder:** Dateien über 1 MB gelten als Lied. Sie werden erst beim Abspielen geladen, und erneutes Antippen stoppt sie.
 
 ### Herkunft der Töne
 
@@ -28,9 +30,10 @@ Tondateien in den Ordner `sounds/` legen und die Seite neu laden. Es gehen MP3, 
 | Baum fällen | Axtschläge: [timber.wav](https://freesound.org/people/hazure/sounds/23709/) von hazure, gekürzt, langsamer und lauter gemacht. Fallender Baum: [Big Tree Fall in Forest](https://freesound.org/people/Kinoton/sounds/494071/) von Kinoton, gekürzt | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (Namensnennung nötig) und CC0 |
 | Johannes, Rosina, Geblubber | Eigene Aufnahmen, zugeschnitten | – |
 | Aufgescheuchte Hühner | [Agitated Chickens in Hen House](https://freesound.org/people/craigsmith/sounds/479594/) und [Chickens Agitated and Excited](https://freesound.org/people/craigsmith/sounds/479584/) von craigsmith, gekürzt, gemischt und lauter gemacht | CC0 |
+| Kategorie Lied: „Moospfaff“ | Das ganze Lied „Moospfaff“, leiser gemacht | Veröffentlichung erlaubt |
 | Erdmann, Muderboden | Ausschnitte aus dem Lied „Moospfaff“, zugeschnitten | Veröffentlichung erlaubt |
-| Kategorie Geist: „Grund und Boden“, die drei Wörter einzeln und „Moos“ | Eigene Aufnahmen, tiefer und langsamer gemacht, mit Hall | – |
-| Kategorie Geist: „Muderboden“ | Derselbe Liedausschnitt wie oben, tiefer und langsamer gemacht, mit tiefem Grundton und wenig Hall | Veröffentlichung erlaubt |
+| Kategorie Geist: „Grund und Boden“, die drei Wörter einzeln und „Moos“ | Eigene Aufnahmen, tiefer und langsamer gemacht, mit Hall, in zwei Tonhöhen | – |
+| Kategorie Geist: „Muderboden“ | Derselbe Liedausschnitt wie oben, tiefer und langsamer gemacht, mit tiefem Grundton und wenig Hall, in zwei Tonhöhen | Veröffentlichung erlaubt |
 | Traurige Posaune, Ba-dum-tss, Grillen, Falsch | Bekannte Meme-Geräusche, für dieses Projekt am Rechner selbst erzeugt, keine Kopien der Originale | – |
 | Dun dun duuun | [Dun Dun Duuun v.01](https://freesound.org/s/215558/) von divenorth, gekürzt | CC0 |
 | Pinkeln | Am Rechner selbst erzeugt, gemischt mit Tropfen aus [Peeing outside.WAV](https://freesound.org/s/346674/) (Nutzerkonto dort gelöscht) | CC0 |
@@ -39,7 +42,8 @@ Das Bild `public/moospfaff.svg` ist für dieses Projekt gezeichnet.
 
 ## Bedienung
 
-- Antippen spielt ab, erneutes Antippen startet von vorne. Mehrere Töne können gleichzeitig laufen.
+- Antippen spielt ab, erneutes Antippen startet von vorne. Mehrere Töne können gleichzeitig laufen. Ein Lied stoppt beim erneuten Antippen.
+- „Tiefer/Höher“ bei „Geist“ legt fest, welche Stimme beim nächsten Antippen kommt. Der Schalter startet und stoppt nichts, ein laufender Ton spielt zu Ende. Die Wahl bleibt gespeichert.
 - „Schleife aus/an“ unter einem Knopf legt fest, ob der Ton endlos läuft. Der Schalter startet und stoppt nichts: Gestartet wird mit dem Knopf, nochmal antippen stoppt die Schleife. Wird sie während des Abspielens ausgeschaltet, spielt der Ton noch zu Ende. Der Schalter bleibt an, bis man ihn ausschaltet oder die Seite neu lädt.
 - Tasten `1` bis `9` spielen die ersten neun Töne, `Umschalt` + Zahl schaltet deren Schleife an oder aus. `Esc` stoppt alles.
 

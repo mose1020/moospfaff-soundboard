@@ -9,9 +9,10 @@ function element(tag, props = {}, ...children) {
   return node;
 }
 
-function createPad({ label, url }) {
+function createPad({ label, urls, long }) {
+  let url = urls.at(-1);
   const audio = new Audio();
-  audio.preload = 'auto';
+  audio.preload = long ? 'metadata' : 'auto'; // Ein ganzes Lied erst beim Abspielen laden
   audio.src = url;
   audio.volume = volume.value / 100;
 
@@ -49,22 +50,30 @@ function createPad({ label, url }) {
     button.classList.add('playing');
     showProgress();
   });
-  audio.addEventListener('pause', reset);
+  audio.addEventListener('pause', () => {
+    reset();
+    load();
+  });
   audio.addEventListener('ended', () => {
     reset();
     audio.currentTime = 0; // Gleich zurückspulen, dann startet er beim nächsten Mal ohne Verzögerung
   });
   audio.addEventListener('error', markBroken);
 
+  // Wechselt die Fassung erst, wenn der Ton nicht mehr läuft. So bricht der Schalter nie etwas ab.
+  const load = () => {
+    if (audio.paused && audio.getAttribute('src') !== url) audio.src = url;
+  };
   const start = () => audio.play().catch((error) => {
     if (error.name === 'NotSupportedError') markBroken();
   });
   const pad = {
     audio,
-    // Erneutes Antippen startet den Ton von vorne. Läuft er in der Schleife, stoppt Antippen ihn.
+    // Erneutes Antippen startet den Ton von vorne. Ein Lied und eine Schleife stoppt es.
     play() {
-      if (audio.loop && !audio.paused) return pad.stop();
-      if (audio.currentTime) audio.currentTime = 0;
+      if ((audio.loop || long) && !audio.paused) return pad.stop();
+      if (audio.getAttribute('src') !== url) audio.src = url;
+      else if (audio.currentTime) audio.currentTime = 0;
       start();
     },
     // Schaltet nur um, damit ein Verklicken nie etwas startet oder abbricht.
@@ -76,12 +85,41 @@ function createPad({ label, url }) {
       audio.pause();
       audio.currentTime = 0;
     },
+    useVariant(index) {
+      url = urls[index] ?? urls[0];
+      load();
+    },
   };
   button.addEventListener('click', pad.play);
   loopButton.addEventListener('click', pad.toggleLoop);
   setLoop(false);
   pads.push(pad);
-  return tile;
+  return { pad, tile };
+}
+
+// Schalter neben dem Namen der Kategorie, etwa „Tiefer | Höher“. Am Anfang gilt die letzte Fassung.
+function createSwitch(name, variants, groupPads) {
+  const key = `variant:${name}`;
+  const saved = variants.indexOf(storage(() => localStorage.getItem(key)));
+  const use = (index) => groupPads.forEach((pad) => pad.useVariant(index));
+  const options = variants.map((variant, index) => {
+    const input = element('input', { type: 'radio', name: key, checked: index === (saved < 0 ? variants.length - 1 : saved) });
+    input.addEventListener('change', () => {
+      use(index);
+      storage(() => localStorage.setItem(key, variant));
+    });
+    return element('label', {}, input, element('span', {}, variant));
+  });
+  if (saved >= 0) use(saved);
+  return element('div', { className: 'switch', role: 'radiogroup', ariaLabel: `Fassung für „${name}“` }, ...options);
+}
+
+function createSection({ name, variants, sounds }) {
+  const created = sounds.map(createPad);
+  const heading = element('div', { className: 'heading' });
+  if (name) heading.append(element('h2', {}, name));
+  if (variants.length > 1) heading.append(createSwitch(name, variants, created.map(({ pad }) => pad)));
+  return element('section', {}, heading, element('div', { className: 'grid' }, ...created.map(({ tile }) => tile)));
 }
 
 function showMessage(text) {
@@ -121,10 +159,7 @@ try {
   if (!groups.length) {
     showMessage('Noch keine Töne da. Lege Tondateien in den Ordner „sounds“ und lade die Seite neu.');
   } else {
-    board.replaceChildren(...groups.map(({ name, sounds }) => element('section', {},
-      ...(name ? [element('h2', {}, name)] : []),
-      element('div', { className: 'grid' }, ...sounds.map(createPad)),
-    )));
+    board.replaceChildren(...groups.map(createSection));
   }
 } catch (error) {
   console.error(error);
