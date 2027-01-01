@@ -128,6 +128,47 @@ main section + section { margin-top: 2rem; }
 .switch input:checked + span { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .switch input:focus-visible + span { outline: 3px solid var(--text); outline-offset: 2px; }
 
+/* Regler einer Kategorie, zugeklappt bis man sie braucht */
+.mixer-toggle, .mixer-actions button {
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  font-size: .95rem;
+}
+.mixer-toggle[aria-expanded="true"] { background: var(--surface); }
+.mixer {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1rem 2rem;
+  margin-bottom: 1.25rem;
+  padding: 1rem 1.1rem 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+}
+.mixer fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.mixer legend { padding: 0 0 .4rem; color: var(--muted); font-weight: 600; }
+.mixer label { display: grid; grid-template-columns: 1fr auto; }
+.mixer output { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Senkrechtes Wischen scrollt weiter die Seite, statt einen Regler zu verstellen */
+.mixer input { grid-column: 1 / -1; width: 100%; height: 2.25rem; margin: 0; touch-action: pan-y; }
+/* Bleibt beim Einstellen sichtbar, auch wenn die Regler höher sind als der Bildschirm */
+.mixer-actions {
+  position: sticky;
+  bottom: 0;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  padding: .75rem 0 1rem;
+  background: var(--surface);
+  border-radius: 0 0 .75rem .75rem;
+}
+.mixer-actions .mixer-listen { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.mixer-actions button:disabled { color: var(--muted); cursor: default; }
+
 /* Hinweis auf eine neue Version und Fußzeile */
 #update {
   display: flex;

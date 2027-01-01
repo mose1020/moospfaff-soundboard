@@ -1,6 +1,10 @@
+import { createMixer } from './mixer.js';
+
+const MIXER_FOR = ['Geist']; // Diese Kategorien bekommen Regler
 const board = document.querySelector('#board');
 const volume = document.querySelector('#volume');
 const pads = [];
+const mixers = [];
 const LOOP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20.5 2.5v5h-5"/></svg>';
 
 function element(tag, props = {}, ...children) {
@@ -64,9 +68,12 @@ function createPad({ label, urls, long }) {
   const load = () => {
     if (audio.paused && audio.getAttribute('src') !== url) audio.src = url;
   };
-  const start = () => audio.play().catch((error) => {
-    if (error.name === 'NotSupportedError') markBroken();
-  });
+  const start = () => {
+    pad.prepare?.();
+    audio.play().catch((error) => {
+      if (error.name === 'NotSupportedError') markBroken();
+    });
+  };
   const pad = {
     audio,
     // Erneutes Antippen startet den Ton von vorne. Ein Lied und eine Schleife stoppt es.
@@ -119,14 +126,31 @@ function createSection({ name, variants, sounds }) {
   const heading = element('div', { className: 'heading' });
   if (name) heading.append(element('h2', {}, name));
   if (variants.length > 1) heading.append(createSwitch(name, variants, created.map(({ pad }) => pad)));
-  return element('section', {}, heading, element('div', { className: 'grid' }, ...created.map(({ tile }) => tile)));
+  const nodes = [heading];
+  if (MIXER_FOR.includes(name)) {
+    let latest = created[0].pad; // „Anhören“ spielt den zuletzt benutzten Ton
+    const mixer = createMixer({ name, sounds: created.map(({ pad }) => pad.audio), preview: () => latest.play(), element, storage });
+    created.forEach(({ pad }) => {
+      pad.prepare = () => {
+        latest = pad;
+        mixer.prepare();
+      };
+    });
+    mixers.push(mixer);
+    heading.append(mixer.toggle);
+    nodes.push(mixer.panel);
+  }
+  return element('section', {}, ...nodes, element('div', { className: 'grid' }, ...created.map(({ tile }) => tile)));
 }
 
 function showMessage(text) {
   board.replaceChildren(element('p', { className: 'message' }, text));
 }
 
-const stopAll = () => pads.forEach((pad) => pad.stop());
+const stopAll = () => {
+  pads.forEach((pad) => pad.stop());
+  mixers.forEach((mixer) => mixer.silence());
+};
 document.querySelector('#stop').addEventListener('click', stopAll);
 
 function storage(action) {
